@@ -26,6 +26,11 @@ struct pixart_data {
     int32_t scroll_delta_x;
     int32_t scroll_delta_y;
 
+#ifdef CONFIG_PMW3610_ADJUSTABLE_MOUSESPEED
+    int32_t speed_rem_x;
+    int32_t speed_rem_y;
+#endif
+
 #ifdef CONFIG_PMW3610_POLLING_RATE_125_SW
     int64_t last_poll_time;
     int16_t last_x;

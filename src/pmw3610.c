@@ -547,7 +547,7 @@ static void pmw3610_async_init(struct k_work *work) {
 }
 
 #define AUTOMOUSE_LAYER (DT_PROP(DT_DRV_INST(0), automouse_layer))
-#if AUTOMOUSE_LAYER > 0
+#if AUTOMOUSE_LAYER > 0 && (!defined(CONFIG_ZMK_SPLIT) || defined(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
 struct k_timer automouse_layer_timer;
 static bool automouse_triggered = false;
 
@@ -618,16 +618,11 @@ static int pmw3610_report_data(const struct device *dev) {
     }
 
     data->curr_mode = input_mode;
-    
-    int16_t x;
-    int16_t y;
 
-#if AUTOMOUSE_LAYER > 0 && (!defined(CONFIG_ZMK_SPLIT) || defined(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
-    if (input_mode == MOVE &&
-            (automouse_triggered || zmk_keymap_highest_layer_active() != AUTOMOUSE_LAYER) &&
-                (abs(x) + abs(y) > CONFIG_PMW3610_MOVEMENT_THRESHOLD)
-    ) {
-        activate_automouse_layer();
+#ifdef CONFIG_PMW3610_ADJUSTABLE_MOUSESPEED
+    if (input_mode_changed) {
+        data->speed_rem_x = 0;
+        data->speed_rem_y = 0;
     }
 #endif
 
@@ -644,27 +639,33 @@ static int pmw3610_report_data(const struct device *dev) {
 #ifdef CONFIG_PMW3610_ADJUSTABLE_MOUSESPEED
     int16_t movement_size = abs(raw_x) + abs(raw_y);
 
-    float speed_multiplier = 1.0; //速度の倍率
+    int32_t speed_scale = 100; // 速度の倍率 (100 = 1.0倍)
     if (movement_size > 60) {
-        speed_multiplier = 3.0;
-    }else if (movement_size > 30) {
-        speed_multiplier = 1.5;
-    }else if (movement_size > 5) {
-        speed_multiplier = 1.0;
-    }else if (movement_size > 4) {
-        speed_multiplier = 0.9;
-    }else if (movement_size > 3) {
-        speed_multiplier = 0.7;
-    }else if (movement_size > 2) {
-        speed_multiplier = 0.5;
-    }else if (movement_size > 1) {
-        speed_multiplier = 0.1;
+        speed_scale = 300;
+    } else if (movement_size > 30) {
+        speed_scale = 150;
+    } else if (movement_size > 5) {
+        speed_scale = 100;
+    } else if (movement_size > 4) {
+        speed_scale = 90;
+    } else if (movement_size > 3) {
+        speed_scale = 70;
+    } else if (movement_size > 2) {
+        speed_scale = 50;
+    } else if (movement_size > 0) {
+        speed_scale = 30;
     }
 
-    raw_x = raw_x * speed_multiplier;
-    raw_y = raw_y * speed_multiplier;
-
+    int32_t scaled_x = (int32_t)raw_x * speed_scale + data->speed_rem_x;
+    int32_t scaled_y = (int32_t)raw_y * speed_scale + data->speed_rem_y;
+    raw_x = (int16_t)(scaled_x / 100);
+    raw_y = (int16_t)(scaled_y / 100);
+    data->speed_rem_x = scaled_x % 100;
+    data->speed_rem_y = scaled_y % 100;
 #endif
+
+    int16_t x;
+    int16_t y;
 
     if (IS_ENABLED(CONFIG_PMW3610_ORIENTATION_0)) {
         x = -raw_x;
