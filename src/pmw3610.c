@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-#define DT_DRV_COMPAT pixart_pmw3610
+#define DT_DRV_COMPAT sekigon_pmw3610
 
 // 12-bit two's complement value to int16_t
 // adapted from https://stackoverflow.com/questions/70802306/convert-a-12-bit-signed-number-in-c
@@ -640,7 +640,9 @@ static int pmw3610_report_data(const struct device *dev) {
     int16_t movement_size = abs(raw_x) + abs(raw_y);
 
     int32_t speed_scale = 100; // 速度の倍率 (100 = 1.0倍)
-    if (movement_size > 60) {
+    if (input_mode == SNIPE) {
+        speed_scale = 30; // スナイプ時は加速オフ・0.3倍固定
+    } else if (movement_size > 60) {
         speed_scale = 300;
     } else if (movement_size > 30) {
         speed_scale = 150;
